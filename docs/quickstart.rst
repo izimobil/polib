@@ -6,7 +6,7 @@ Quick start guide
 Installing polib
 ----------------
 
-polib requires python 2.7 or superior.
+polib requires python 3.6 or superior.
 
 There are several ways to install polib, this is explained 
 in :ref:`the installation section <installation>`.
@@ -143,8 +143,8 @@ This snippet creates an empty pofile, with its metadata, and now you can add
 you entries to the po file like this::
 
     entry = polib.POEntry(
-        msgid=u'Welcome',
-        msgstr=u'Bienvenue',
+        msgid='Welcome',
+        msgstr='Bienvenue',
         occurrences=[('welcome.py', '12'), ('anotherfile.py', '34')]
     )
     po.append(entry)

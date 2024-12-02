@@ -42,8 +42,8 @@ source_suffix = '.rst'
 master_doc = 'index'
 
 # General information about the project.
-project = u'polib'
-copyright = u'2011, David Jean Louis <izimobil@gmail.com>'
+project = 'polib'
+copyright = '2011, David Jean Louis <izimobil@gmail.com>'
 
 # The version info for the project you're documenting, acts as replacement for
 # |version| and |release|, also used in various other places throughout the
@@ -180,8 +180,8 @@ htmlhelp_basename = 'polibdoc'
 # Grouping the document tree into LaTeX files. List of tuples
 # (source start file, target name, title, author, documentclass [howto/manual]).
 latex_documents = [
-  ('index', 'polib.tex', u'polib Documentation',
-   u'David Jean Louis \\textless{}izimobil@gmail.com\\textgreater{}', 'manual'),
+  ('index', 'polib.tex', 'polib Documentation',
+   'David Jean Louis \\textless{}izimobil@gmail.com\\textgreater{}', 'manual'),
 ]
 
 # The name of an image file (relative to this directory) to place at the top of
@@ -213,6 +213,6 @@ latex_documents = [
 # One entry per manual page. List of tuples
 # (source start file, name, description, authors, manual section).
 man_pages = [
-    ('index', 'polib', u'polib Documentation',
-     [u'David Jean Louis <izimobil@gmail.com>'], 1)
+    ('index', 'polib', 'polib Documentation',
+     ['David Jean Louis <izimobil@gmail.com>'], 1)
 ]
