@@ -1360,9 +1360,6 @@ class _POFileParser(object):
                 tokens = line.split(None, 2)
                 nb_tokens = len(tokens)
 
-                if tokens[0] == '#~|':
-                    continue
-
                 if tokens[0] == '#~' and nb_tokens > 1:
                     line = line[3:].strip()
                     tokens = tokens[1:]
@@ -1431,13 +1428,13 @@ class _POFileParser(object):
                     # we are on a generated comment line
                     self.process('gc')
 
-                elif tokens[0] == '#|':
+                elif tokens[0] == '#|' or tokens[0] == '#~|':
                     if nb_tokens <= 1:
                         raise IOError('Syntax error in po file %s(line %s)' %
                                       (fpath, self.current_line))
 
                     # Remove the marker and any whitespace right after that.
-                    line = line[2:].lstrip()
+                    line = line[len(tokens[0]):].lstrip()
                     self.current_token = line
 
                     if tokens[1].startswith('"'):

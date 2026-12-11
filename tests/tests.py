@@ -96,10 +96,83 @@ msgstr "bar"
 
     def test_pofile_and_mofile9(self):
         """
-        Test that obsolete previous msgid are ignored
+        Test that a file with obsolete previous msgid entries parses fine
         """
         po = polib.pofile('tests/test_obsolete_previousmsgid.po')
         self.assertTrue(isinstance(po, polib.POFile))
+
+    def test_obsolete_previous_msgid(self):
+        """
+        Test that the previous msgid of an obsolete entry is parsed from
+        the #~| lines of the file and survives a round-trip.
+        """
+        po = polib.pofile('tests/test_obsolete_previousmsgid.po')
+        self.assertEqual(len(po), 2)
+        entry = po[1]
+        self.assertTrue(entry.obsolete)
+        self.assertEqual(entry.msgid, u('Error on %s: %s\n%s'))
+        self.assertEqual(entry.previous_msgid, u('Error on %s\n%s'))
+        self.assertTrue('fuzzy' in entry.flags)
+        out = str(po)
+        self.assertTrue('#~| msgid ""' in out)
+        self.assertTrue('#~| "Error on %s\\n"' in out)
+        self.assertTrue('#~| "%s"' in out)
+
+    def test_obsolete_previous_fields(self):
+        """
+        Test that previous msgctxt, msgid and msgid_plural of an obsolete
+        entry are parsed, including multiline values and escapes, while a
+        non-obsolete entry keeps its own previous fields unchanged.
+        """
+        data = u('''msgid ""
+msgstr ""
+"Content-Type: text/plain; charset=UTF-8\\n"
+
+#| msgid "current previous"
+msgid "current"
+msgstr "current"
+
+#~| msgctxt "menu"
+#~| msgid ""
+#~| "old \\n"
+#~| "one"
+#~| msgid_plural "old plurals"
+#~ msgctxt "menu"
+#~ msgid "one"
+#~ msgid_plural "many"
+#~ msgstr[0] "uno"
+#~ msgstr[1] "muchos"
+''')
+        po = polib.pofile(data)
+        self.assertEqual(len(po), 2)
+        current = po[0]
+        self.assertFalse(current.obsolete)
+        self.assertEqual(current.previous_msgid, u('current previous'))
+        entry = po[1]
+        self.assertTrue(entry.obsolete)
+        self.assertEqual(entry.previous_msgctxt, u('menu'))
+        self.assertEqual(entry.previous_msgid, u('old \none'))
+        self.assertEqual(entry.previous_msgid_plural, u('old plurals'))
+        self.assertEqual(entry.msgctxt, u('menu'))
+        self.assertEqual(entry.msgid, u('one'))
+        self.assertEqual(entry.msgid_plural, u('many'))
+        self.assertEqual(entry.msgstr_plural[0], u('uno'))
+        self.assertEqual(entry.msgstr_plural[1], u('muchos'))
+        out = str(po)
+        self.assertTrue('#~| msgctxt "menu"' in out)
+        self.assertTrue('#~| msgid_plural "old plurals"' in out)
+
+    def test_obsolete_previous_malformed(self):
+        """
+        Test that malformed #~| lines raise the same syntax error as
+        their #| counterparts.
+        """
+        for data in ('#~|\n', '#~| bogus "x"\n', '#~| msgid\n'):
+            try:
+                polib.pofile(data)
+                self.fail('Syntax error not detected for %r' % data)
+            except IOError:
+                pass
 
     def test_pofile_and_mofile10(self):
         """
