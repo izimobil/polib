@@ -54,6 +54,12 @@ else:
     def u(s):
         return s
 # }}}
+
+# Unicode isolates used by GNU gettext to enclose file names containing
+# spaces in '#:' occurrence lines (see the PO file format documentation):
+# U+2068 FIRST STRONG ISOLATE and U+2069 POP DIRECTIONAL ISOLATE.
+_FIRST_STRONG_ISOLATE = u('\u2068')
+_POP_DIRECTIONAL_ISOLATE = u('\u2069')
 # _pofile_or_mofile {{{
 
 
@@ -1032,6 +1038,13 @@ class POEntry(_BaseEntry):
         if not self.obsolete and self.occurrences:
             filelist = []
             for fpath, lineno in self.occurrences:
+                if ' ' in fpath or '\t' in fpath:
+                    # GNU gettext encloses file names that contain spaces
+                    # or tabs within U+2068 and U+2069 characters
+                    fpath = '%s%s%s' % (
+                        _FIRST_STRONG_ISOLATE, fpath,
+                        _POP_DIRECTIONAL_ISOLATE
+                    )
                 if lineno:
                     filelist.append('%s:%s' % (fpath, lineno))
                 else:
@@ -1041,14 +1054,31 @@ class POEntry(_BaseEntry):
                 # textwrap split words that contain hyphen, this is not
                 # what we want for filenames, so the dirty hack is to
                 # temporally replace hyphens with a char that a file cannot
-                # contain, like "*"
-                ret += [line.replace('*', '-') for line in textwrap.wrap(
-                    filestr.replace('-', '*'),
-                    wrapwidth,
-                    initial_indent='#: ',
-                    subsequent_indent='#: ',
-                    break_long_words=False
-                )]
+                # contain, like "*". The same applies to the spaces of the
+                # file names quoted with U+2068/U+2069, they are temporarily
+                # replaced by "\x00" (and tabs by "\x01") so that a quoted
+                # file name is never split across lines.
+                protected = []
+                quoted = False
+                for char in filestr:
+                    if char == _FIRST_STRONG_ISOLATE:
+                        quoted = True
+                    elif char == _POP_DIRECTIONAL_ISOLATE:
+                        quoted = False
+                    elif quoted and char == ' ':
+                        char = '\x00'
+                    elif quoted and char == '\t':
+                        char = '\x01'
+                    protected.append(char)
+                protected = ''.join(protected).replace('-', '*')
+                ret += [line.replace('*', '-').replace('\x00', ' ').
+                        replace('\x01', '\t') for line in textwrap.wrap(
+                            protected,
+                            wrapwidth,
+                            initial_indent='#: ',
+                            subsequent_indent='#: ',
+                            break_long_words=False
+                        )]
             else:
                 ret.append('#: ' + filestr)
 
@@ -1572,22 +1602,80 @@ class _POFileParser(object):
         self.current_entry.comment += self.current_token[3:]
         return True
 
+    def _parse_occurrences(self, string):
+        """Parse the content of a ``#:`` line and return a list of
+        ``(file_name, line_number)`` tuples.
+
+        A file name that contains spaces is enclosed by GNU gettext
+        within the U+2068 FIRST STRONG ISOLATE and U+2069 POP
+        DIRECTIONAL ISOLATE characters (see the PO file format
+        documentation), it may be followed by ``:`` and a line number.
+
+        For file names that are not enclosed (and thus cannot contain
+        spaces), consecutive space separated tokens are joined with the
+        next token that has a line number so that ``#: file name .cs:10``
+        yields a single occurrence instead of three bogus ones.
+        """
+        occurrences = []
+        pending = []
+        index = 0
+        length = len(string)
+        while index < length:
+            if string[index].isspace():
+                index += 1
+                continue
+            if string[index] == _FIRST_STRONG_ISOLATE:
+                # a quoted file name, it may contain spaces
+                index += 1
+                end = string.find(_POP_DIRECTIONAL_ISOLATE, index)
+                if end == -1:
+                    file_name = string[index:]
+                    index = length
+                else:
+                    file_name = string[index:end]
+                    index = end + 1
+                # a quoted file name is always a complete occurrence
+                for token in pending:
+                    occurrences.append((token, ''))
+                pending = []
+                # the optional suffix is either ':<line number>' or, for
+                # malformed input, part of the file name
+                end = index
+                while end < length and not string[end].isspace():
+                    end += 1
+                suffix = string[index:end]
+                index = end
+                line_number = ''
+                match = re.match(r':(\d+)$', suffix)
+                if match:
+                    line_number = match.group(1)
+                elif suffix:
+                    file_name += suffix
+                occurrences.append((file_name, line_number))
+            else:
+                end = index
+                while end < length and not string[end].isspace():
+                    end += 1
+                token = string[index:end]
+                index = end
+                file_name, sep, line_number = token.rpartition(':')
+                if not sep or not line_number.isdigit():
+                    pending.append(token)
+                else:
+                    pending.append(file_name)
+                    occurrences.append((' '.join(pending), line_number))
+                    pending = []
+        for token in pending:
+            occurrences.append((token, ''))
+        return occurrences
+
     def handle_oc(self):
         """Handle a file:num occurrence."""
         if self.current_state in ['mc', 'ms', 'mx']:
             self.instance.append(self.current_entry)
             self.current_entry = POEntry(linenum=self.current_line)
-        occurrences = self.current_token[3:].split()
-        for occurrence in occurrences:
-            if occurrence != '':
-                try:
-                    fil, line = occurrence.rsplit(':', 1)
-                    if not line.isdigit():
-                        fil = occurrence
-                        line = ''
-                    self.current_entry.occurrences.append((fil, line))
-                except (ValueError, AttributeError):
-                    self.current_entry.occurrences.append((occurrence, ''))
+        self.current_entry.occurrences.extend(
+            self._parse_occurrences(self.current_token[3:]))
         return True
 
     def handle_fl(self):
