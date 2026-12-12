@@ -438,6 +438,32 @@ msgstr ""
         po = polib.pofile('tests/test_weird_occurrences.po')
         self.assertEqual(po[0].occurrences, [('C:\\foo\\bar.py', '12')])
 
+    def test_occurrences_with_spaces(self):
+        """
+        Test that an occurrence whose file name contains spaces is parsed
+        as a single occurrence (issue #154).
+        """
+        po = polib.pofile(u('''#: file name .cs:10
+msgid "x"
+msgstr "y"
+'''))
+        self.assertEqual(po[0].occurrences, [('file name .cs', '10')])
+
+    def test_occurrences_with_isolates(self):
+        """
+        Test that occurrences quoted with U+2068/U+2069 are parsed
+        correctly (issue #154).
+        """
+        po = polib.pofile(u('''#: \u2068file name.cs\u2069:10 normal.cs:3 \u2068no line.cs\u2069
+msgid "x"
+msgstr "y"
+'''))
+        self.assertEqual(po[0].occurrences, [
+            ('file name.cs', '10'),
+            ('normal.cs', '3'),
+            ('no line.cs', ''),
+        ])
+
     def test_is_file(self):
         self.assertTrue(polib._is_file(os.path.abspath(__file__)))
         self.assertFalse(polib._is_file('This is not a file !!!!'))
@@ -602,6 +628,42 @@ msgid ""
 msgstr ""
 '''
         self.assertEqual(str(pofile), expected)
+
+    def test_occurrences_with_spaces_saving(self):
+        """
+        Test that file names containing spaces are saved quoted with
+        U+2068/U+2069 and can be parsed back (issue #154).
+        """
+        po = polib.POFile()
+        po.append(polib.POEntry(msgid='x', occurrences=[
+            ('file name.cs', '10'),
+            ('normal.cs', '3'),
+        ]))
+        saved = str(po)
+        self.assertIn(
+            u('#: \u2068file name.cs\u2069:10 normal.cs:3'), saved)
+        self.assertEqual(polib.pofile(saved)[0].occurrences, [
+            ('file name.cs', '10'),
+            ('normal.cs', '3'),
+        ])
+
+    def test_occurrences_with_spaces_wrapping(self):
+        """
+        Test that a quoted file name is not split across lines when the
+        occurrences line is wrapped (issue #154).
+        """
+        po = polib.POFile(wrapwidth=40)
+        po.append(polib.POEntry(msgid='x', occurrences=[
+            ('some very long file name .cs', '10'),
+            ('other.cs', '3'),
+        ]))
+        saved = str(po)
+        self.assertIn(
+            u('#: \u2068some very long file name .cs\u2069:10'), saved)
+        self.assertEqual(polib.pofile(saved, wrapwidth=40)[0].occurrences, [
+            ('some very long file name .cs', '10'),
+            ('other.cs', '3'),
+        ])
 
     def test_sort(self):
         a1 = polib.POEntry(msgid='a1', occurrences=[('b.py', 1), ('b.py', 3)])
