@@ -396,6 +396,33 @@ msgstr ""
             '\t and \n and \r and \" and \\ and \v and \b and \f and \a'
         )
 
+    def test_unescape_octal_and_hex(self):
+        """
+        Tests that the unescape function reads octal and hex escapes like
+        GNU gettext.
+        """
+        self.assertEqual(polib.unescape(r'\033[1mBold\033[0m'), '\x1b[1mBold\x1b[0m')
+        self.assertEqual(polib.unescape(r'\x1b[1m\x41\x4a'), '\x1b[1mAJ')
+        self.assertEqual(polib.unescape(r'\101\60x\1x\1234'), 'A0x\x01xS4')
+        self.assertEqual(polib.unescape(r'\x0041\x7F\x141'), 'A\x7fA')
+        self.assertEqual(polib.unescape(r'\\033\\x41'), r'\033\x41')
+        # values outside ASCII depend on the file encoding, \0 ends the string
+        self.assertEqual(polib.unescape(r'\303\251\xe9\0'), r'\303\251\xe9\0')
+
+    def test_octal_and_hex_escapes_survive_save(self):
+        """
+        Test that octal and hex escapes keep their meaning when a file is
+        loaded and written back.
+        """
+        data = 'msgid "Press \\033[1mEnter\\033[0m"\nmsgstr "\\x41\\101"\n'
+        po = polib.pofile(data)
+        self.assertEqual(po[0].msgid, 'Press \x1b[1mEnter\x1b[0m')
+        self.assertEqual(po[0].msgstr, 'AA')
+        self.assertNotIn('\\\\', str(po))
+        po2 = polib.pofile(str(po))
+        self.assertEqual(po2[0].msgid, po[0].msgid)
+        self.assertEqual(po2[0].msgstr, 'AA')
+
     def test_pofile_with_subclass(self):
         """
         Test that the pofile function correctly returns an instance of the

@@ -249,9 +249,20 @@ def unescape(st):
     """
     Unescapes the characters ``\\\\``, ``\\t``, ``\\n``, ``\\r``, ``\\v``,
     ``\\b``, ``\\f``, ``\\a`` and ``"`` in the given string ``st`` and returns it.
+
+    Octal (``\\ooo``, one to three digits) and hexadecimal (``\\xhh``) escapes
+    are unescaped too, like GNU gettext does, when their value is between 1
+    and 127. Other values depend on the file encoding (or end the string, for
+    ``\\0``) and are left as they are.
     """
     def unescape_repl(m):
         m = m.group(1)
+        if m[0] in '01234567x':
+            # gettext keeps the low 8 bits of the value
+            code = (int(m[1:], 16) if m[0] == 'x' else int(m, 8)) & 0xFF
+            if 0 < code < 0x80:
+                return chr(code)
+            return '\\' + m
         if m == 'n':
             return '\n'
         if m == 't':
@@ -269,7 +280,8 @@ def unescape(st):
         if m == '\\':
             return '\\'
         return m  # handles escaped double quote
-    return re.sub(r'\\(\\|n|t|r|v|b|f|a|")', unescape_repl, st)
+    return re.sub(r'\\(\\|n|t|r|v|b|f|a|"|[0-7]{1,3}|x[0-9A-Fa-f]+)',
+                  unescape_repl, st)
 # }}}
 # function natural_sort() {{{
 
