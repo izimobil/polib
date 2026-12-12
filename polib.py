@@ -1328,6 +1328,36 @@ class _POFileParser(object):
         self.add('mx', ['mi', 'mx', 'mp', 'tc'],                         'mx')
         self.add('mc', ['ct', 'mi', 'mp', 'ms', 'mx', 'pm', 'pp', 'pc'], 'mc')
 
+    def validate_string(self, string, fpath):
+        """
+        Check that ``string`` is a well-formed quoted po string.
+
+        The string is scanned from left to right: a backslash escapes
+        the character that follows it, so a double quote only acts as
+        a delimiter when it is not escaped. A raw double quote found
+        before the closing delimiter is an error, and so is a string
+        that does not start and end with an unescaped double quote
+        (the closing quote must be distinct from the opening one).
+        """
+        raw_quotes = []
+        escaped = False
+        for index, char in enumerate(string):
+            if escaped:
+                escaped = False
+            elif char == '\\':
+                escaped = True
+            elif char == '"':
+                raw_quotes.append(index)
+        last = len(string) - 1
+        if any(0 < index < last for index in raw_quotes):
+            raise IOError('Syntax error in po file %s(line %s): '
+                          'unescaped double quote found' %
+                          (fpath, self.current_line))
+        if len(string) < 2 or string[0] != '"' or last not in raw_quotes:
+            raise IOError('Syntax error in po file %s(line %s): '
+                          'string not delimited by double quotes' %
+                          (fpath, self.current_line))
+
     def parse(self):
         """
         Run the state machine, parse the file line by line and call process()
@@ -1375,14 +1405,7 @@ class _POFileParser(object):
                 # msgid, msgid_plural, msgctxt & msgstr.
                 if tokens[0] in keywords and nb_tokens > 1:
                     line = line[len(tokens[0]):].lstrip()
-                    if re.search(r'([^\\]|^)"', line[1:-1]):
-                        raise IOError('Syntax error in po file %s(line %s): '
-                                      'unescaped double quote found' %
-                                      (fpath, self.current_line))
-                    if line[0] != '"' or line[-1] != '"':
-                        raise IOError('Syntax error in po file %s(line %s): '
-                                      'string not delimited by double quotes' %
-                                      (fpath, self.current_line))
+                    self.validate_string(line, fpath)
                     self.current_token = line
                     self.process(keywords[tokens[0]])
                     continue
@@ -1397,18 +1420,16 @@ class _POFileParser(object):
 
                 elif line[:1] == '"':
                     # we are on a continuation line
-                    if re.search(r'([^\\]|^)"', line[1:-1]):
-                        raise IOError('Syntax error in po file %s(line %s): '
-                                      'unescaped double quote found' %
-                                      (fpath, self.current_line))
-                    if line[-1] != '"':
-                        raise IOError('Syntax error in po file %s(line %s): '
-                                      'string not delimited by double quotes' %
-                                      (fpath, self.current_line))
+                    self.validate_string(line, fpath)
                     self.process('mc')
 
                 elif line[:7] == 'msgstr[':
-                    # we are on a msgstr plural
+                    # we are on a msgstr plural: validate the string
+                    # that follows the closing bracket
+                    closing = line.find(']')
+                    string = line[closing + 1:].lstrip() \
+                        if closing != -1 else ''
+                    self.validate_string(string, fpath)
                     self.process('mx')
 
                 # https://www.gnu.org/software/gettext/manual/html_node/PO-File-Format-Evolution.html
@@ -1442,6 +1463,7 @@ class _POFileParser(object):
 
                     if tokens[1].startswith('"'):
                         # Continuation of previous metadata.
+                        self.validate_string(line, fpath)
                         self.process('mc')
                         continue
 
@@ -1463,6 +1485,7 @@ class _POFileParser(object):
                     # between it and the starting quote.
                     line = line[len(tokens[1]):].lstrip()
                     self.current_token = line
+                    self.validate_string(line, fpath)
                     self.process(prev_keywords[tokens[1]])
 
                 else:

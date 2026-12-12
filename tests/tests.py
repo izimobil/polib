@@ -315,6 +315,85 @@ msgstr ""
                 msg = 'string not delimited by double quotes'
                 self.assertIn(msg, str(ex))
 
+    def test_malformed_strings_rejected_in_all_branches(self):
+        """
+        Test that the malformed strings of issue #184 are rejected with
+        the right message, whichever branch of the parser reads them.
+        """
+        cases = (
+            # msgstr[N] string does not start with a double quote
+            (r'''
+msgid "A"
+msgstr[0] *b"
+''', 'string not delimited by double quotes'),
+            # msgstr[N] string contains a raw double quote
+            (r'''
+msgid "A"
+msgstr[0] "b"c"
+''', 'unescaped double quote found'),
+            # the closing quote of msgid is escaped, the string
+            # is never closed
+            (r'''
+msgid "a\"
+msgstr ""
+''', 'string not delimited by double quotes'),
+            # raw double quote right after an escaped backslash
+            (r'''
+msgid "a\\"b"
+msgstr ""
+''', 'unescaped double quote found'),
+            # continuation line reduced to a single double quote
+            (r'''
+msgid "A"
+msgstr ""
+"
+''', 'string not delimited by double quotes'),
+        )
+        for data, msg in cases:
+            try:
+                polib.pofile(data)
+                self.fail("Malformed string not detected: %r" % data)
+            except IOError as ex:
+                self.assertIn(msg, str(ex))
+
+    def test_string_validation_consistent_across_branches(self):
+        """
+        Test that a string gets the same verdict (accepted, or rejected
+        with the same message) when it is read as a msgid, as a
+        msgstr[N] string and as a continuation line. The candidates are
+        every string of 1 to 5 characters over the alphabet '"', '\\'
+        and 'a' that starts with a double quote, since a continuation
+        line always starts with one.
+        """
+        def verdict(data):
+            try:
+                polib.pofile(data)
+                return (True, None)
+            except IOError as ex:
+                for msg in ('unescaped double quote found',
+                            'string not delimited by double quotes'):
+                    if msg in str(ex):
+                        return (False, msg)
+                return (False, str(ex))
+
+        alphabet = ('"', '\\', 'a')
+        candidates = ['']
+        strings = []
+        for length in range(1, 6):
+            candidates = [s + c for s in candidates for c in alphabet
+                          if len(s) < length]
+            strings.extend(s for s in candidates
+                           if len(s) == length and s.startswith('"'))
+        for string in strings:
+            as_msgid = verdict('msgid %s\nmsgstr ""\n' % string)
+            as_msgstr = verdict('msgid "A"\nmsgstr[0] %s\n' % string)
+            as_continuation = verdict('msgid "A"\n%s\nmsgstr ""\n'
+                                      % string)
+            self.assertEqual(as_msgid, as_msgstr,
+                             'msgid/msgstr disagree on %r' % string)
+            self.assertEqual(as_msgid, as_continuation,
+                             'msgid/continuation disagree on %r' % string)
+
     def test_syntax_error1(self):
         """
         Test that syntax error is raised while processing a symbol parsing.
