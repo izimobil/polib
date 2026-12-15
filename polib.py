@@ -845,7 +845,9 @@ class _BaseEntry(object):
             string, the entry msgid_plural.
 
         ``msgstr_plural``
-            dict, the entry msgstr_plural lines.
+            dict, the entry msgstr_plural lines. A list or tuple of
+            strings is also accepted and converted to a dict keyed by
+            plural index; ``None`` is treated as an empty dict.
 
         ``msgctxt``
             string, the entry context (msgctxt).
@@ -864,6 +866,23 @@ class _BaseEntry(object):
         self.msgctxt = kwargs.get('msgctxt', None)
         self.obsolete = kwargs.get('obsolete', False)
         self.encoding = kwargs.get('encoding', default_encoding)
+
+    @property
+    def msgstr_plural(self):
+        return self._msgstr_plural
+
+    @msgstr_plural.setter
+    def msgstr_plural(self, value):
+        if value is None:
+            value = {}
+        elif isinstance(value, (list, tuple)):
+            value = dict(enumerate(value))
+        elif not isinstance(value, dict):
+            raise TypeError(
+                'msgstr_plural must be a dict, list, tuple or None, '
+                'not %r' % type(value).__name__
+            )
+        self._msgstr_plural = value
 
     def __unicode__(self, wrapwidth=78):
         """
@@ -894,6 +913,12 @@ class _BaseEntry(object):
                 plural_index = '[%s]' % index
                 ret += self._str_field("msgstr", delflag, plural_index, msgstr,
                                        wrapwidth)
+        elif self.msgid_plural:
+            # A plural entry must not use a bare msgstr line, even when
+            # it has no translations yet: emit an empty msgstr[0] so the
+            # output stays valid gettext (see issue #153).
+            ret += self._str_field("msgstr", delflag, "[0]", self.msgstr,
+                                   wrapwidth)
         else:
             # otherwise write the msgstr
             ret += self._str_field("msgstr", delflag, "", self.msgstr,
