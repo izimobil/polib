@@ -826,6 +826,61 @@ class TestPoFile(unittest.TestCase):
         self.assertTrue(pofile[0].fuzzy)
         self.assertFalse(pofile[1].fuzzy)
 
+    def test_empty_msgstr_plural_is_valid(self):
+        # Regression test for issue #153: emptying msgstr_plural must
+        # not emit a bare msgstr line next to msgid_plural.
+        for value in ([], {}, None):
+            entry = polib.POEntry(
+                msgid='apple', msgid_plural='apples', msgstr_plural=value
+            )
+            self.assertEqual(entry.msgstr_plural, {})
+            self.assertEqual(
+                str(entry),
+                'msgid "apple"\nmsgid_plural "apples"\nmsgstr[0] ""\n',
+            )
+            self.assertFalse(entry.translated())
+
+    def test_msgstr_plural_accepts_list(self):
+        # Issue #153: list assignment used to crash on save with
+        # "list indices must be integers or slices, not str".
+        entry = polib.POEntry(
+            msgid='apple', msgid_plural='apples', msgstr_plural=['', '']
+        )
+        self.assertEqual(entry.msgstr_plural, {0: '', 1: ''})
+        self.assertEqual(
+            str(entry),
+            'msgid "apple"\nmsgid_plural "apples"\n'
+            'msgstr[0] ""\nmsgstr[1] ""\n',
+        )
+        entry.msgstr_plural = ['one']
+        self.assertEqual(entry.msgstr_plural, {0: 'one'})
+        entry.msgstr_plural = []
+        self.assertIn('msgstr[0] ""', str(entry))
+
+    def test_msgstr_plural_rejects_invalid_type(self):
+        with self.assertRaises(TypeError):
+            polib.POEntry(msgid='apple', msgstr_plural='apples')
+        entry = polib.POEntry(msgid='apple')
+        with self.assertRaises(TypeError):
+            entry.msgstr_plural = 42
+
+    def test_emptied_plural_entry_round_trips(self):
+        po = polib.POFile()
+        po.metadata = {
+            'Content-Type': 'text/plain; charset=UTF-8',
+            'Plural-Forms': 'nplurals=2; plural=(n != 1);',
+        }
+        entry = polib.POEntry(
+            msgid='apple', msgid_plural='apples',
+            msgstr_plural={0: 'one apple', 1: 'many apples'},
+        )
+        entry.msgstr_plural = []
+        po.append(entry)
+        reparsed = polib.pofile(str(po))
+        self.assertEqual(len(reparsed), 1)
+        self.assertEqual(reparsed[0].msgid_plural, 'apples')
+        self.assertEqual(reparsed[0].msgstr_plural, {0: ''})
+
 class TestMoFile(unittest.TestCase):
     """
     Tests for MoFile class.
