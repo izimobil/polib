@@ -691,7 +691,7 @@ class TestPoFile(unittest.TestCase):
         msgfmt = which('msgfmt')
         if msgfmt is None:
             try:
-                return unittest.skip('msgfmt is not installed')
+                self.skipTest('msgfmt is not installed')
             except AttributeError:
                 return
         reffiles = ['tests/test_utf8.po', 'tests/test_iso-8859-15.po']
