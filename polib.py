@@ -655,7 +655,7 @@ class POFile(_BaseFile):
         """
         Returns the unicode representation of the po file.
         """
-        ret, headers = '', self.header.split('\n')
+        ret, headers = '', self.header.split('\n') if self.header else []
         for header in headers:
             if not len(header):
                 ret += "#\n"
