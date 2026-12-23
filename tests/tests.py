@@ -420,7 +420,7 @@ msgstr ""
 
     def test_empty(self):
         po = polib.pofile('')
-        self.assertEqual(po.__unicode__(), '#\nmsgid ""\nmsgstr ""\n')
+        self.assertEqual(po.__unicode__(), 'msgid ""\nmsgstr ""\n')
 
     def test_linenum_1(self):
         po = polib.pofile('tests/test_utf8.po')
@@ -620,8 +620,7 @@ msgstr ""
         pofile.append(c1)
         pofile.append(c2)
         pofile.sort()
-        expected = u('''#
-msgid ""
+        expected = u('''msgid ""
 msgstr ""
 
 msgid "a2"
@@ -654,8 +653,7 @@ msgstr ""
 
     def test_trailing_comment(self):
         pofile  = polib.pofile('tests/test_trailing_comment.po')
-        expected = r'''#
-msgid ""
+        expected = r'''msgid ""
 msgstr "Content-Type: text/plain; charset=UTF-8\n"
 
 msgid "foo"
@@ -668,8 +666,7 @@ msgstr "oof"
         Test that "# " comments appear before "#. " comments when writing.
         """
         pofile  = polib.pofile('tests/test_comment_ordering.po')
-        expected = r'''#
-msgid ""
+        expected = r'''msgid ""
 msgstr "Content-Type: text/plain; charset=UTF-8\n"
 
 # First comment line
@@ -749,6 +746,16 @@ class TestPoFile(unittest.TestCase):
         po = polib.pofile('tests/test_unusual_metadata_location.po')
         self.assertNotEqual(po.metadata, {})
         self.assertEqual(po.metadata['Content-Type'], 'text/plain; charset=UTF-8')
+
+        def test_empty_header(self):
+        po = polib.POFile()
+        po.metadata = {'Content-Type': 'text/plain; charset=utf-8'}
+        self.assertFalse(str(po).startswith('#'))
+        po.header = None
+        self.assertFalse(str(po).startswith('#'))
+        # Blank lines inside a non-empty header are kept.
+        po.header = 'Title\n\nAuthor'
+        self.assertTrue(str(po).startswith('# Title\n#\n# Author\n'))
 
     def test_comment_starting_with_two_hashes(self):
         po = polib.pofile('tests/test_utf8.po')
