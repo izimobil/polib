@@ -603,6 +603,74 @@ msgstr ""
 '''
         self.assertEqual(str(pofile), expected)
 
+    def test_preserve_wrapping_roundtrip(self):
+        body = (u'msgid ""\n'
+                u'"this is a long piece of text that should wrap on to '
+                u'multiple lines this is a "\n'
+                u'"long piece of text that should wrap on to multiple lines"\n'
+                u'msgstr "translation"\n')
+        default = polib.pofile(body)
+        retained = polib.pofile(body, preserve_wrapping=True)
+        self.assertEqual(default[0].msgid, retained[0].msgid)
+        self.assertNotEqual(default[0].__unicode__(), body)
+        self.assertEqual(retained[0].__unicode__(), body)
+        self.assertEqual(retained.to_binary(), default.to_binary())
+        disabled = polib.pofile(body, preserve_wrapping=False)
+        self.assertEqual(default.__unicode__(), disabled.__unicode__())
+
+    def test_preserve_wrapping_only_unchanged_fields(self):
+        body = (u'msgid "ab"\n"cd"\n'
+                u'msgstr "ab"\n"cd"\n')
+        po = polib.pofile(body, preserve_wrapping=True, wrapwidth=18)
+        po[0].msgstr = u'wxyz'  # Same length as the original, different text.
+        self.assertEqual(po[0].__unicode__(),
+                         u'msgid "ab"\n"cd"\nmsgstr "wxyz"\n')
+        po[0].msgid = u'completely different source that must wrap'
+        po.append(polib.POEntry(msgid=u'new source text that must wrap'))
+        control = polib.POFile(wrapwidth=18)
+        control.append(polib.POEntry(msgid=po[0].msgid, msgstr=u'wxyz'))
+        control.append(polib.POEntry(msgid=po[1].msgid))
+        self.assertEqual(po.__unicode__(), control.__unicode__())
+
+    def test_preserve_wrapping_other_message_fields(self):
+        body = (u'#| msgctxt "old"\n#| " context"\n'
+                u'#| msgid "old"\n#| " one"\n'
+                u'#| msgid_plural "old"\n#| " many"\n'
+                u'msgctxt "a "\n"context"\n'
+                u'msgid "one "\n"key"\n'
+                u'msgid_plural "many"\n" keys"\n'
+                u'msgstr[0] "first"\n" translation"\n'
+                u'msgstr[1] "second "\n"translation"\n')
+        po = polib.pofile(body, preserve_wrapping=True)
+        self.assertEqual(po[0].__unicode__(), body)
+        po[0].msgstr_plural[0] = u'replacement'
+        self.assertEqual(po[0].__unicode__(),
+                         body.replace(u'"first"\n" translation"', u'"replacement"'))
+
+    def test_preserve_wrapping_save_in_original_encoding(self):
+        header = (u'# catalog\nmsgid ""\nmsgstr ""\n'
+                  u'"MIME-Version: 1.0\\n"\n'
+                  u'"Content-Type: text/plain; charset=ISO-8859-15\\n"\n\n')
+        body = (u'msgid "coût  "\n"total"\n'
+                u'msgstr "10 €"\n" de plus"\n\n'
+                u'#~ msgid "été"\n#~ " passé"\n#~ msgstr "saison"\n')
+        fd, path = tempfile.mkstemp()
+        os.close(fd)
+        try:
+            data = (header + body).encode('ISO-8859-15')
+            with open(path, 'wb') as fp:
+                fp.write(data)
+            po = polib.pofile(path, preserve_wrapping=True)
+            po.save(newline='\n')
+            po.save(newline='\n')  # Rendering must not consume the splits.
+            with open(path, 'rb') as fp:
+                self.assertEqual(fp.read(), data)
+            po.save(newline='\r\n')
+            with open(path, 'rb') as fp:
+                self.assertEqual(fp.read(), data.replace(b'\n', b'\r\n'))
+        finally:
+            os.remove(path)
+
     def test_sort(self):
         a1 = polib.POEntry(msgid='a1', occurrences=[('b.py', 1), ('b.py', 3)])
         a2 = polib.POEntry(msgid='a2')
