@@ -73,6 +73,7 @@ def _pofile_or_mofile(f, type, **kwargs):
         f,
         encoding=enc,
         check_for_duplicates=kwargs.get('check_for_duplicates', False),
+        preserve_wrapping=kwargs.get('preserve_wrapping', False),
         klass=kwargs.get('klass')
     )
     instance = parser.parse()
@@ -113,6 +114,10 @@ def pofile(pofile, **kwargs):
     ``wrapwidth``
         integer, the wrap width, only useful when the ``-w`` option was passed
         to xgettext (optional, default: ``78``).
+
+    ``preserve_wrapping``
+        keep the original quoted-line breaks of unmodified message fields
+        (optional, default: ``False``). New or edited fields use ``wrapwidth``.
 
     ``encoding``
         string, the encoding to use (e.g. "utf-8") (default: ``None``, the
@@ -918,7 +923,12 @@ class _BaseEntry(object):
     def _str_field(self, fieldname, delflag, plural_index, field,
                    wrapwidth=78):
         lines = field.splitlines(True)
-        if len(lines) > 1:
+        original = getattr(self, '_source_lines', None)
+        if original is not None:
+            original = original.get((fieldname, plural_index))
+        if original is not None and ''.join(original) == field:
+            lines = list(original)  # the formatter consumes the first item
+        elif len(lines) > 1:
             lines = [''] + lines  # start with initial empty line
         else:
             escaped_field = escape(field)
@@ -1282,6 +1292,8 @@ class _POFileParser(object):
             encoding=enc,
             check_for_duplicates=kwargs.get('check_for_duplicates', False)
         )
+        # Only retain the source layout when explicitly requested.
+        self.preserve_wrapping = kwargs.get('preserve_wrapping', False)
         self.transitions = {}
         self.current_line = 0
         self.current_entry = POEntry(linenum=self.current_line)
@@ -1516,6 +1528,12 @@ class _POFileParser(object):
             action = getattr(self, 'handle_%s' % next_state)
             self.transitions[(symbol, state)] = (action, next_state)
 
+    _message_fields = {
+        'ct': 'msgctxt', 'mi': 'msgid', 'mp': 'msgid_plural', 'ms': 'msgstr',
+        'mx': 'msgstr', 'pc': 'previous_msgctxt', 'pm': 'previous_msgid',
+        'pp': 'previous_msgid_plural',
+    }
+
     def process(self, symbol):
         """
         Process the transition corresponding to the current state and the
@@ -1533,6 +1551,19 @@ class _POFileParser(object):
             (action, state) = self.transitions[(symbol, self.current_state)]
             if action():
                 self.current_state = state
+            if self.preserve_wrapping and symbol in self._message_fields:
+                name = self._message_fields[symbol]
+                entry = self.current_entry
+                if symbol == 'mx':
+                    index = '[%s]' % self.msgstr_index
+                    value = entry.msgstr_plural[self.msgstr_index]
+                else:
+                    index = ''
+                    value = getattr(entry, name)
+                self._field_lines = [value]
+                if not hasattr(entry, '_source_lines'):
+                    entry._source_lines = {}
+                entry._source_lines[(name, index)] = self._field_lines
         except Exception:
             fpath = '%s ' % self.instance.fpath if self.instance.fpath else ''
             if hasattr(self.fhandle, 'close'):
@@ -1664,6 +1695,8 @@ class _POFileParser(object):
     def handle_mc(self):
         """Handle a msgid or msgstr continuation line."""
         token = unescape(self.current_token[1:-1])
+        if self.preserve_wrapping:
+            self._field_lines.append(token)
         if self.current_state == 'ct':
             self.current_entry.msgctxt += token
         elif self.current_state == 'mi':

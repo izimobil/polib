@@ -79,6 +79,23 @@ the charset is not specified in the po file header for example), to do so::
         encoding='iso-8859-15'
     )
 
+Keeping message line breaks when editing a catalog
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+To change one translation without rewrapping the other messages (for
+example, in a catalog written by GNU gettext), opt in when loading it::
+
+    po = polib.pofile('messages.po', preserve_wrapping=True)
+    po.find('Save').msgstr = 'Enregistrer'
+    po.save()
+
+Unchanged message fields keep their original quoted-line breaks, including
+the placement of spaces. New or edited fields use polib's normal
+``wrapwidth``. This is not a GNU line-breaking algorithm or a verbatim file
+editor: header metadata, comments, references and escape spelling are still
+serialized by polib as usual. Keeping the parsed fragments uses extra memory
+only when you opt in.
+
 Loading a catalog from a string
 -------------------------------
 
