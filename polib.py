@@ -557,26 +557,12 @@ class _BaseFile(list):
         offsets = []
         entries = self.translated_entries()
 
-        # the keys are sorted in the .mo file
-        def cmp(_self, other):
-            # msgfmt compares entries with msgctxt if it exists
-            self_msgid = _self.msgctxt and _self.msgctxt or _self.msgid
-            other_msgid = other.msgctxt and other.msgctxt or other.msgid
-            if self_msgid > other_msgid:
-                return 1
-            elif self_msgid < other_msgid:
-                return -1
-            else:
-                return 0
-        # add metadata entry
-        entries.sort(key=lambda o: o.msgid_with_context.encode('utf-8'))
-        mentry = self.metadata_as_entry()
-        entries = [mentry] + entries
-        entries_len = len(entries)
-        ids, strs = b(''), b('')
+        # Encode entries first so we can sort by the exact raw byte keys
+        # stored in the .mo file (required by GNU gettext binary search)
+        # without mutating `entries` in place (MOFile.translated_entries
+        # returns `self`).
+        encoded_entries = []
         for e in entries:
-            # For each string, we need size and file offset.  Each string is
-            # NUL terminated; the NUL does not count into the size.
             msgid = b('')
             if e.msgctxt:
                 # Contexts are stored by storing the concatenation of the
@@ -591,6 +577,20 @@ class _BaseFile(list):
             else:
                 msgid += self._encode(e.msgid)
                 msgstr = self._encode(e.msgstr)
+            encoded_entries.append((msgid, msgstr))
+
+        # Sort keys in unsigned byte order as required by the MO format
+        encoded_entries.sort(key=lambda item: item[0])
+        # add metadata entry
+        mentry = self.metadata_as_entry()
+        encoded_entries.insert(
+            0, (self._encode(mentry.msgid), self._encode(mentry.msgstr))
+        )
+        entries_len = len(encoded_entries)
+        ids, strs = b(''), b('')
+        for msgid, msgstr in encoded_entries:
+            # For each string, we need size and file offset.  Each string is
+            # NUL terminated; the NUL does not count into the size.
             offsets.append((len(ids), len(msgid), len(strs), len(msgstr)))
             ids += msgid + b('\0')
             strs += msgstr + b('\0')

@@ -3,6 +3,7 @@
 
 import codecs
 import os
+import struct
 import subprocess
 import sys
 import tempfile
@@ -903,6 +904,67 @@ msgid "foo"
 msgstr "oof"
 ''')
         self.assertEqual(mo.__unicode__(), expected)
+
+    def _extract_mo_keys(self, raw):
+        _, _, count, koff, _ = struct.unpack('IIIII', raw[:20])
+        keys = []
+        for i in range(count):
+            klen, kpos = struct.unpack(
+                'II', raw[koff + i * 8:koff + (i + 1) * 8]
+            )
+            keys.append(raw[kpos:kpos + klen])
+        return keys
+
+    def test_to_binary_sorts_by_encoded_bytes(self):
+        # iso-8859-15: U+00E9 -> 0xe9, U+20AC -> 0xa4
+        # UTF-8 order (0xc3 0xa9 < 0xe2 0x82 0xac) is opposite to iso-8859-15.
+        po = polib.POFile(encoding='iso-8859-15')
+        po.metadata = {'Content-Type': 'text/plain; charset=ISO-8859-15'}
+        po.append(polib.POEntry(msgid=u('\u00e9'), msgstr=u('e-acute')))
+        po.append(polib.POEntry(msgid=u('\u20ac'), msgstr=u('euro')))
+        raw = po.to_binary()
+        keys = self._extract_mo_keys(raw)
+        self.assertEqual(keys, sorted(keys))
+        self.assertEqual(keys, [b'', b'\xa4', b'\xe9'])
+        mo = polib.mofile(raw, encoding='iso-8859-15')
+        self.assertEqual(mo.find(u('\u20ac')).msgstr, u('euro'))
+        self.assertEqual(mo.find(u('\u00e9')).msgstr, u('e-acute'))
+
+        # koi8-r: U+0432 -> 0xd7, U+0436 -> 0xd6 (opposite to UTF-8 order)
+        po_koi = polib.POFile(encoding='koi8-r')
+        po_koi.metadata = {'Content-Type': 'text/plain; charset=KOI8-R'}
+        po_koi.append(polib.POEntry(msgid=u('\u0432'), msgstr=u('ve')))
+        po_koi.append(polib.POEntry(msgid=u('\u0436'), msgstr=u('zhe')))
+        raw_koi = po_koi.to_binary()
+        keys_koi = self._extract_mo_keys(raw_koi)
+        self.assertEqual(keys_koi, sorted(keys_koi))
+        self.assertEqual(keys_koi, [b'', b'\xd6', b'\xd7'])
+
+        # cp1252 with msgctxt and msgid_plural
+        po_cp = polib.POFile(encoding='cp1252')
+        po_cp.metadata = {'Content-Type': 'text/plain; charset=cp1252'}
+        po_cp.append(polib.POEntry(
+            msgctxt=u('\u00e9'), msgid=u('item'),
+            msgid_plural=u('items'),
+            msgstr_plural={0: u('one'), 1: u('many')}
+        ))
+        po_cp.append(polib.POEntry(
+            msgctxt=u('\u20ac'), msgid=u('item'), msgstr=u('euro-item')
+        ))
+        raw_cp = po_cp.to_binary()
+        keys_cp = self._extract_mo_keys(raw_cp)
+        self.assertEqual(keys_cp, sorted(keys_cp))
+        self.assertEqual(
+            keys_cp, [b'', b'\x80\x04item', b'\xe9\x04item\x00items']
+        )
+
+    def test_mofile_to_binary_does_not_mutate_order(self):
+        mo = polib.MOFile()
+        mo.append(polib.MOEntry(msgid=u('b'), msgstr=u('2')))
+        mo.append(polib.MOEntry(msgid=u('a'), msgstr=u('1')))
+        raw = mo.to_binary()
+        self.assertEqual([e.msgid for e in mo], [u('b'), u('a')])
+        self.assertEqual(self._extract_mo_keys(raw), [b'', b'a', b'b'])
 
 
 if __name__ == '__main__':
