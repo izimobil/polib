@@ -723,6 +723,56 @@ class TestPoFile(unittest.TestCase):
         expected_po = polib.pofile('tests/test_merge_after.po')
         self.assertEqual(po, expected_po)
 
+    def test_merge_plural_to_singular(self):
+        po = polib.pofile(
+            'msgid "one"\nmsgid_plural "many"\n'
+            'msgstr[0] "un"\nmsgstr[1] "plusieurs"\n'
+        )
+        pot = polib.pofile('msgid "one"\nmsgstr ""\n')
+        po.merge(pot)
+        entry = po[0]
+        self.assertEqual(entry.msgid_plural, '')
+        self.assertEqual(entry.msgstr_plural, {})
+        self.assertEqual(entry.msgstr, 'un')
+        self.assertNotIn('msgstr[', str(entry))
+
+    def test_merge_singular_to_plural(self):
+        po = polib.pofile('msgid "one"\nmsgstr "un"\n')
+        pot = polib.pofile(
+            'msgid "one"\nmsgid_plural "many"\n'
+            'msgstr[0] ""\nmsgstr[1] ""\n'
+        )
+        po.merge(pot)
+        entry = po[0]
+        self.assertEqual(entry.msgstr, '')
+        self.assertEqual(entry.msgstr_plural, {0: 'un', 1: ''})
+        self.assertFalse(entry.translated())
+
+    def test_merge_plural_forms_shrink(self):
+        po = polib.pofile(
+            'msgid "one"\nmsgid_plural "many"\n'
+            'msgstr[0] "a"\nmsgstr[1] "b"\nmsgstr[2] "c"\n'
+        )
+        pot = polib.pofile(
+            'msgid "one"\nmsgid_plural "many"\n'
+            'msgstr[0] ""\nmsgstr[1] ""\n'
+        )
+        po.merge(pot)
+        self.assertEqual(po[0].msgstr_plural, {0: 'a', 1: 'b'})
+
+    def test_merge_does_not_duplicate_fuzzy_flag(self):
+        po = polib.pofile('#, fuzzy\nmsgid "a"\nmsgstr "b"\n')
+        pot = polib.pofile('#, fuzzy, python-format\nmsgid "a"\nmsgstr ""\n')
+        po.merge(pot)
+        self.assertEqual(po[0].flags, ['fuzzy', 'python-format'])
+
+    def test_merge_copies_occurrences(self):
+        po = polib.pofile('msgid "a"\nmsgstr "b"\n')
+        pot = polib.pofile('#: src.py:1\nmsgid "a"\nmsgstr ""\n')
+        po.merge(pot)
+        po[0].occurrences.append(('other.py', '2'))
+        self.assertEqual(pot[0].occurrences, [('src.py', '1')])
+
     def test_percent_translated(self):
         po = polib.pofile('tests/test_pofile_helpers.po')
         self.assertEqual(po.percent_translated(), 53)
