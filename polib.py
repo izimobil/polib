@@ -1166,13 +1166,14 @@ class POEntry(_BaseEntry):
         """
         Merge the current entry with the given pot entry.
         """
+        was_plural = bool(self.msgid_plural)
         self.msgid = other.msgid
         self.msgctxt = other.msgctxt
-        self.occurrences = other.occurrences
+        self.occurrences = list(other.occurrences)
         self.comment = other.comment
         fuzzy = self.fuzzy
         self.flags = other.flags[:]  # clone flags
-        if fuzzy:
+        if fuzzy and 'fuzzy' not in self.flags:
             self.flags.append('fuzzy')
         self.msgid_plural = other.msgid_plural
         self.obsolete = other.obsolete
@@ -1180,12 +1181,29 @@ class POEntry(_BaseEntry):
         self.previous_msgid = other.previous_msgid
         self.previous_msgid_plural = other.previous_msgid_plural
         if other.msgstr_plural:
+            # Keep the existing translation at each position the reference
+            # still has, and drop positions it no longer has: a leftover
+            # msgstr[N] would be written out even if the entry stopped
+            # being plural, which is not valid PO.
+            msgstr_plural = {}
             for pos in other.msgstr_plural:
-                try:
-                    # keep existing translation at pos if any
-                    self.msgstr_plural[pos]
-                except KeyError:
-                    self.msgstr_plural[pos] = ''
+                msgstr_plural[pos] = self.msgstr_plural.get(pos, '')
+            if not was_plural and self.msgstr and not msgstr_plural.get(0):
+                # The entry just became plural: carry the singular
+                # translation over to the first plural form instead of
+                # leaving it in msgstr, where translated() would count
+                # the entry as done while every plural form is empty.
+                if 0 in msgstr_plural:
+                    msgstr_plural[0] = self.msgstr
+            self.msgstr_plural = msgstr_plural
+            self.msgstr = ''
+        elif not other.msgid_plural and self.msgstr_plural:
+            # The entry stopped being plural: keep the first plural form
+            # as the singular translation and drop the rest, rather than
+            # writing msgstr[N] lines without a msgid_plural.
+            if not self.msgstr:
+                self.msgstr = self.msgstr_plural.get(0, '')
+            self.msgstr_plural = {}
 
     @property
     def fuzzy(self):
