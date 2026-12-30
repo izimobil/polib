@@ -1055,6 +1055,9 @@ class POEntry(_BaseEntry):
         # flags (TODO: wrapping ?)
         if self.flags:
             ret.append('#, %s' % ', '.join(self.flags))
+            # no-wrap applies to message fields, including previous values.
+            if 'no-wrap' in self.flags:
+                wrapwidth = 0
 
         # previous context and previous msgid/msgid_plural
         fields = ['previous_msgctxt', 'previous_msgid',
