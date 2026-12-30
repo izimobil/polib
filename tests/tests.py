@@ -603,6 +603,35 @@ msgstr ""
 '''
         self.assertEqual(str(pofile), expected)
 
+    def test_no_wrap_flag(self):
+        messages = u(r'''#: first_file.py:1 second_file.py:2
+#, fuzzy, no-wrap
+#| msgid "The previous wording of the message"
+msgctxt "A long context for this message"
+msgid "The first message in the catalog"
+msgid_plural "The first messages in the catalog"
+msgstr[0] "The singular translation of the message"
+msgstr[1] "The plural translation\non a new line"
+
+msgid "The next message in the catalog"
+msgstr ""
+''')
+        po = polib.pofile(messages, wrapwidth=24)
+        expected = u(r'''#: first_file.py:1
+#: second_file.py:2
+#, fuzzy, no-wrap
+#| msgid "The previous wording of the message"
+msgctxt "A long context for this message"
+msgid "The first message in the catalog"
+msgid_plural "The first messages in the catalog"
+msgstr[0] "The singular translation of the message"
+msgstr[1] ""
+"The plural translation\n"
+"on a new line"
+''')
+        self.assertEqual(po[0].__unicode__(po.wrapwidth), expected)
+        self.assertTrue(po[1].__unicode__(po.wrapwidth).startswith('msgid ""\n'))
+
     def test_sort(self):
         a1 = polib.POEntry(msgid='a1', occurrences=[('b.py', 1), ('b.py', 3)])
         a2 = polib.POEntry(msgid='a2')
